@@ -69,6 +69,7 @@ const Car = (() => {
       // the part of the velocity going into the bank is lost; the car is turned along it
       const vn = Math.sin(wrapAngle(c.phi - f.h)) * c.v * side;
       if (vn > 0) { c.phi = f.h - side * 0.05; c.v *= 1 - Math.min(0.35, vn / 60); c.psi = lerp(c.psi, c.phi + c.beta * 0.5, 0.5); c.r *= 0.5;
+        c.beta = wrapAngle(c.psi - c.phi);
         if (vn > 1.5) c.events.push({ t: 'bank', v: vn, side }); }
     }
     // the engine: six gears, the needle follows
