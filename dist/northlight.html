@@ -1224,6 +1224,7 @@ const Car = (() => {
       // the part of the velocity going into the bank is lost; the car is turned along it
       const vn = Math.sin(wrapAngle(c.phi - f.h)) * c.v * side;
       if (vn > 0) { c.phi = f.h - side * 0.05; c.v *= 1 - Math.min(0.35, vn / 60); c.psi = lerp(c.psi, c.phi + c.beta * 0.5, 0.5); c.r *= 0.5;
+        c.beta = wrapAngle(c.psi - c.phi);
         if (vn > 1.5) c.events.push({ t: 'bank', v: vn, side }); }
     }
     // the engine: six gears, the needle follows
@@ -1754,11 +1755,21 @@ const App = (() => {
       const dist = 5.8 + 1.4 * k + (c.drifting ? 0.6 : 0), h = 1.4 + 0.3 * k;
       camH = dt ? damp(camH, c.pos[1], 6, dt) : c.pos[1];
       eye = [c.pos[0] - dir[0] * dist, camH + h, c.pos[2] - dir[2] * dist];
-      const gy = Road.surf(Road.locate(eye[0], eye[2], c.s - dist).s, clamp(c.d - (c.d - 0) * 0, -9, 9)) + 0.6; if (eye[1] < gy) eye[1] = gy;
       at = [c.pos[0] + dir[0] * (4 + 4 * k), camH + 1.45 + 0.2 * k, c.pos[2] + dir[2] * (4 + 4 * k)];
       fov = dt ? damp(fov, 58 + 16 * smooth(0.2, 1, k) + c.boost * 6, 4, dt) : 62;
       const roll = clamp(-c.latA * 0.0018, -0.035, 0.035); upV = V3.norm(V3.madd([0, 1, 0], side, roll));
       const sh = A.shake * 0.12 + Math.pow(k, 3) * 0.008; if (sh > 0 && dt) eye = V3.add(eye, [(Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh]);
+      // The plough bank crests near |d| = 9.6. When a slide hangs the tail into that wall the eye
+      // swings past the crest and into the ridge: the car is hidden and only the lamps bloom on a
+      // flat face of snow. Hold the eye on the car's side of the crest, and above the snow there.
+      const crest = 8.6; let es = c.s - dist;
+      for (let n = 0; n < 3; n++) {
+        const el = Road.locate(eye[0], eye[2], es); es = el.s;
+        const ad = Math.abs(el.d); if (ad <= crest || ad > 22) break;
+        const f = Road.frame(el.s), sd = Math.sign(el.d), pull = Math.min(6, ad - crest);
+        eye[0] -= f.left[0] * sd * pull; eye[2] -= f.left[2] * sd * pull;
+      }
+      const el = Road.locate(eye[0], eye[2], es), gy = Road.surf(el.s, clamp(el.d, -12, 12)) + 0.9; if (eye[1] < gy) eye[1] = gy;
     }
   }
   const C_V = 46;
