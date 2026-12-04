@@ -1,0 +1,9 @@
+{
+  "name": "northlight",
+  "version": "1.0.0",
+  "description": "北境 NORTHLIGHT — an endless night drive under the aurora, in one HTML file. Every picture and sound is made by code.",
+  "license": "MIT",
+  "private": true,
+  "scripts": { "build": "node build.js", "start": "node build.js && node tools/serve.js", "shot": "node tools/shot.js" },
+  "engines": { "node": ">=18" }
+}
