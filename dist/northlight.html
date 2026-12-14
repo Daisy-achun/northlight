@@ -24,11 +24,12 @@ body.force-land #app {
   transform: rotate(90deg) translateY(-100%);
   transform-origin: top left;
 }
+/* 假横屏默认边距：逻辑左←原 top（胶囊），逻辑上←原 right；JS 会按 getWindowInfo 再精调 */
 body.force-land {
-  --gl: max(14px, env(safe-area-inset-left, 0px));
-  --gr: max(14px, env(safe-area-inset-right, 0px));
-  --gt: max(10px, env(safe-area-inset-top, 0px));
-  --gb: max(10px, env(safe-area-inset-bottom, 0px));
+  --gl: max(72px, env(safe-area-inset-top, 0px));
+  --gt: max(8px, env(safe-area-inset-right, 0px));
+  --gr: max(12px, env(safe-area-inset-bottom, 0px));
+  --gb: max(12px, env(safe-area-inset-left, 0px));
 }
 body.force-land .tz {
   width: clamp(64px, 14vmin, 92px);
@@ -110,7 +111,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #rotate { position: fixed; inset: 0; background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 80; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; opacity: 1; visibility: visible; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-#rotate button { margin-top: 8px; font-size: 13px; color: var(--snow); letter-spacing: .2em; background: rgba(240,246,255,.12); border: 1px solid rgba(240,246,255,.35); border-radius: 999px; padding: 12px 22px; }
+#rotate [data-rot-main], #rotate [data-t="rotate"] { cursor: pointer; touch-action: manipulation; }
+#rotate .rot-text { display: inline; margin-top: 10px; font-size: 12px; letter-spacing: .16em; color: rgba(238,244,255,.55); text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 0; border-radius: 0; }
 #rotate .sub { margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: var(--faint); line-height: 1.6; max-width: 18em; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate.need:not(.off) { display: flex; } }
 #rotate.off { display: none !important; }
@@ -154,22 +156,47 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 </div>
 <div id="rotate" role="dialog" aria-modal="true" aria-label="请把手机横过来">
   <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg>
-  <div data-t="rotate"></div>
+  <div data-rot-main data-t="rotate"></div>
   <div class="sub" data-t="rotSub"></div>
-  <button type="button" id="rotOk" data-t="rotOk"></button>
+  <button type="button" class="rot-text" id="rotOk" data-t="rotOk"></button>
 </div>
 <script>
-/* 横屏提示 + 小工具锁竖屏时的「假横屏」布局（旋转 #app 并重映射触点）。
-   手机横过来后自动进入横屏；仅保留「仍然竖屏玩」。 */
+/* 横屏提示 + 小工具锁竖屏时的「假横屏」（旋转 #app 并重映射触点）。
+   小红书禁用网页 DeviceOrientation；改用：
+   1) miniTool.getWindowInfo 的 screen 宽高
+   2) miniTool 陀螺仪角速度：转约 90° 后视为横屏
+   3) 点主文案「请把手机横过来」可确认进入
+
+   进门后：横屏横操作、竖屏竖操作；提示只出现一次。 */
 (function () {
   var el = document.getElementById('rotate');
   var btn = document.getElementById('rotOk');
   var stage = document.getElementById('app');
+  var main = el && (el.querySelector('[data-rot-main]') || el.querySelector('[data-t="rotate"]'));
   if (!el || !btn || !stage) return;
 
-  var allowPortrait = false;
+  var gateDone = false;
   var forced = false;
   var xhsLand = false;
+  var gyroLand = false;
+  var userConfirmLand = false;
+  var gyroOn = false;
+  var accum = 0;
+  var moving = false;
+  var lastGyroT = 0;
+  var gyroHandler = null;
+
+  function inXhs() {
+    try {
+      return !!(window.xhs && (window.xhs.miniTool || window.xhs.AI));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  if (inXhs()) {
+    try { document.documentElement.classList.add('xhs-embed'); } catch (e) {}
+  }
 
   function viewportLandscape() {
     var w = window.innerWidth || 0;
@@ -179,78 +206,210 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
   function deviceLandscape() {
     if (viewportLandscape()) return true;
-    if (xhsLand) return true;
+    if (xhsLand || gyroLand || userConfirmLand) return true;
     try {
       var t = screen.orientation && screen.orientation.type;
       if (t && String(t).indexOf('landscape') === 0) return true;
     } catch (e) {}
     try {
       var o = window.orientation;
-      if (o === 90 || o === -90) return true;
-    } catch (e) {}
-    try {
-      if (screen.width && screen.height && screen.width > screen.height) return true;
+      if (o === 90 || o === -90 || o === 270) return true;
     } catch (e) {}
     return false;
   }
 
   function isCoarsePointer() {
     try {
+      if (navigator.maxTouchPoints > 0) return true;
       return window.matchMedia('(pointer: coarse)').matches;
     } catch (e) {
       return true;
     }
   }
 
+  function clearForceInsets() {
+    var root = document.documentElement;
+    ['--gl', '--gt', '--gr', '--gb'].forEach(function (k) {
+      root.style.removeProperty(k);
+    });
+  }
+
   function setForced(on) {
     if (forced === on) return;
     forced = on;
     document.body.classList.toggle('force-land', on);
+    if (on) pollXhs();
+    else clearForceInsets();
     try {
       window.dispatchEvent(new Event('resize'));
     } catch (e) {}
   }
 
-  function sync() {
-    var coarse = isCoarsePointer();
-    var vpLand = viewportLandscape();
-    var devLand = deviceLandscape();
-
-    if (allowPortrait || !coarse) {
+  function showGate(show) {
+    if (show) {
+      el.classList.remove('off');
+      el.classList.add('need');
+    } else {
       el.classList.add('off');
       el.classList.remove('need');
-      setForced(false);
-      return;
     }
-
-    if (vpLand) {
-      el.classList.add('off');
-      el.classList.remove('need');
-      setForced(false);
-      return;
-    }
-
-    if (devLand) {
-      el.classList.add('off');
-      el.classList.remove('need');
-      setForced(true);
-      return;
-    }
-
-    el.classList.remove('off');
-    el.classList.add('need');
-    setForced(false);
   }
 
-  btn.addEventListener('click', function () {
-    allowPortrait = true;
-    el.classList.add('off');
-    el.classList.remove('need');
+  function finishGate() {
+    if (gateDone) return;
+    gateDone = true;
+    showGate(false);
+  }
+
+  function sync() {
+    var coarse = isCoarsePointer();
+    if (!coarse) {
+      showGate(false);
+      setForced(false);
+      stopGyro();
+      return;
+    }
+
+    var land = deviceLandscape();
+
+    if (!gateDone) {
+      if (land) {
+        finishGate();
+        setForced(!viewportLandscape());
+        startGyro();
+        return;
+      }
+      showGate(true);
+      setForced(false);
+      startGyro();
+      return;
+    }
+
+    showGate(false);
+    if (land) {
+      setForced(!viewportLandscape());
+      startGyro();
+    } else {
+      userConfirmLand = false;
+      setForced(false);
+      startGyro();
+    }
+  }
+
+  function enterLandscape() {
+    userConfirmLand = true;
+    gyroLand = true;
+    finishGate();
+    sync();
+  }
+
+  function enterPortraitPlay() {
+    userConfirmLand = false;
+    gyroLand = false;
+    finishGate();
     setForced(false);
     try {
       if (window.UI) window.UI.rotOk = true;
     } catch (e) {}
+    sync();
+  }
+
+  btn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    enterPortraitPlay();
   });
+
+  function bindMainConfirm(node) {
+    if (!node) return;
+    node.addEventListener('click', function (e) {
+      e.preventDefault();
+      enterLandscape();
+    });
+  }
+  bindMainConfirm(main);
+  bindMainConfirm(el.querySelector('svg'));
+
+  function miniTool() {
+    try {
+      return window.xhs && window.xhs.miniTool;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function hasGyroApi(mt) {
+    return !!(mt &&
+      typeof mt.startGyroscope === 'function' &&
+      typeof mt.stopGyroscope === 'function' &&
+      typeof mt.onGyroscopeChange === 'function' &&
+      typeof mt.offGyroscopeChange === 'function');
+  }
+
+  function onGyroFrame(frame) {
+    if (!frame) return;
+    var x = frame.x || 0, y = frame.y || 0, z = frame.z || 0;
+    var rate = Math.sqrt(x * x + y * y + z * z);
+    var now = Date.now();
+    var dt = lastGyroT ? Math.min(0.25, (now - lastGyroT) / 1000) : 0.06;
+    lastGyroT = now;
+
+    if (rate > 0.7) {
+      accum += rate * dt;
+      moving = true;
+    } else if (moving && rate < 0.28) {
+      moving = false;
+      if (accum > 0.85) {
+        if (!forced) {
+          gyroLand = true;
+        } else {
+          gyroLand = false;
+          userConfirmLand = false;
+        }
+        sync();
+      }
+      accum = 0;
+    } else if (!moving) {
+      accum *= 0.9;
+    }
+  }
+
+  function startGyro() {
+    var mt = miniTool();
+    if (!hasGyroApi(mt) || gyroOn) return;
+    gyroHandler = onGyroFrame;
+    try {
+      mt.onGyroscopeChange(gyroHandler);
+      Promise.resolve(mt.startGyroscope({ interval: 'ui' })).then(function () {
+        gyroOn = true;
+      }).catch(function () {
+        try { mt.offGyroscopeChange(gyroHandler); } catch (e) {}
+        gyroHandler = null;
+      });
+    } catch (e) {
+      gyroHandler = null;
+    }
+  }
+
+  function stopGyro() {
+    var mt = miniTool();
+    if (!mt || !gyroOn && !gyroHandler) return;
+    try {
+      if (typeof mt.stopGyroscope === 'function') {
+        Promise.resolve(mt.stopGyroscope()).catch(function () {});
+      }
+    } catch (e) {}
+    try {
+      if (gyroHandler && typeof mt.offGyroscopeChange === 'function') {
+        mt.offGyroscopeChange(gyroHandler);
+      }
+    } catch (e) {}
+    gyroOn = false;
+    gyroHandler = null;
+    accum = 0;
+    moving = false;
+    lastGyroT = 0;
+  }
 
   function remapEvent(e) {
     if (!forced) return;
@@ -285,17 +444,63 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
     }
   } catch (e) {}
 
-  function pollXhs() {
+  // force-land：逻辑左≈原 top（含胶囊）；逻辑上≈原 right
+  function applyForceLandInsets(info) {
+    var root = document.documentElement;
+    var ww = Number(info && info.windowWidth) || window.innerWidth || 0;
+    var wh = Number(info && info.windowHeight) || window.innerHeight || 0;
+    var sa = (info && info.safeArea) || {};
+    var insetTop = Number(sa.top) || 0;
+    var insetLeft = Number(sa.left) || 0;
+    var insetRight = sa.right != null ? Math.max(0, ww - Number(sa.right)) : 0;
+    var insetBottom = sa.bottom != null ? Math.max(0, wh - Number(sa.bottom)) : 0;
+    var padTop = insetTop;
     try {
-      var mt = window.xhs && window.xhs.miniTool;
-      if (!mt || typeof mt.getWindowInfo !== 'function') return;
-      Promise.resolve(mt.getWindowInfo()).then(function (info) {
-        if (!info) return;
-        var sw = info.screenWidth || 0;
-        var sh = info.screenHeight || 0;
-        xhsLand = !!(sw > 0 && sh > 0 && sw > sh);
-        sync();
-      }).catch(function () {});
+      var mb = (info && info.menuButtons) || {};
+      var caps = [mb.capsule, mb.back, mb.me, mb.share];
+      for (var i = 0; i < caps.length; i++) {
+        var r = caps[i];
+        if (!r || !(r.width > 0) || !(r.height > 0)) continue;
+        if (r.bottom != null) padTop = Math.max(padTop, Number(r.bottom) || 0);
+      }
+    } catch (e) {}
+    var gl = Math.max(72, padTop + 12);
+    var gt = Math.max(8, insetRight + 6);
+    var gr = Math.max(12, insetBottom + 8);
+    var gb = Math.max(12, insetLeft + 8);
+    root.style.setProperty('--gl', gl + 'px');
+    root.style.setProperty('--gt', gt + 'px');
+    root.style.setProperty('--gr', gr + 'px');
+    root.style.setProperty('--gb', gb + 'px');
+  }
+
+  function readXhsInfo(info) {
+    if (!info) return;
+    var sw = Number(info.screenWidth) || 0;
+    var sh = Number(info.screenHeight) || 0;
+    if (sw > 0 && sh > 0) xhsLand = sw > sh;
+    if (forced || document.body.classList.contains('force-land')) {
+      applyForceLandInsets(info);
+    }
+    sync();
+  }
+
+  function pollXhs() {
+    var mt = miniTool();
+    if (!mt || typeof mt.getWindowInfo !== 'function') return;
+    Promise.resolve(mt.getWindowInfo()).then(readXhsInfo).catch(function () {});
+  }
+
+  if (!inXhs()) {
+    try {
+      window.addEventListener('deviceorientation', function (e) {
+        if (e.beta == null || e.gamma == null) return;
+        var land = Math.abs(e.gamma) > 40 && Math.abs(e.gamma) > Math.abs(e.beta) + 5;
+        if (land !== gyroLand) {
+          gyroLand = land;
+          sync();
+        }
+      }, true);
     } catch (e) {}
   }
 
@@ -304,7 +509,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   setInterval(function () {
     sync();
     pollXhs();
-  }, 800);
+  }, 500);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopGyro();
+    else sync();
+  });
 })();
 
 </script>
@@ -1753,11 +1963,11 @@ const I18N = (() => {
   const S = {
     zh: { start: '轻触开始', hint: '戴上耳机 · 横屏', paint: '车漆', drift: '漂 移', driftBtn: '漂移', tip: '左边按住转向　右边按住漂移',
       paused: '暂停', steer: '转向', sound: '声音', quality: '画质', resume: '继续', on: '开', off: '关', touch: '按键', tilt: '倾斜',
-      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotSub: '横过来后会自动进入横屏；也可以继续竖着玩', rotOk: '仍然竖屏玩', km: '公里',
+      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotSub: '横过来后会自动进入；若已横过来可点上面这行字继续', rotOk: '仍然竖屏玩', km: '公里',
       keys: '键盘：← → 转向　空格 漂移　Esc 暂停', p0: '极夜黑', p1: '深海蓝', p2: '勃艮第', p3: '冷杉绿', m: '米', driftEnd: '漂移' },
     en: { start: 'Tap to drive', hint: 'Headphones on · landscape', paint: 'Paint', drift: 'DRIFT', driftBtn: 'DRIFT', tip: 'Hold left side to steer · hold right side to drift',
       paused: 'Paused', steer: 'Steering', sound: 'Sound', quality: 'Quality', resume: 'Resume', on: 'On', off: 'Off', touch: 'Buttons', tilt: 'Tilt',
-      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotSub: 'It switches to landscape automatically when you rotate; or keep playing upright', rotOk: 'Play upright anyway', km: 'km',
+      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotSub: 'It enters automatically when sideways; tap the line above if already rotated', rotOk: 'Play upright anyway', km: 'km',
       keys: 'Keys: ← → steer · Space drift · Esc pause', p0: 'Polar Night', p1: 'Deep Ocean', p2: 'Burgundy', p3: 'Fir Green', m: 'm', driftEnd: 'Drift' },
   };
   let lang = QS.get('lang') || (/^zh/i.test(navigator.language || '') ? 'zh' : 'en'); if (!S[lang]) lang = 'en';

@@ -24,11 +24,12 @@ body.force-land #app {
   transform: rotate(90deg) translateY(-100%);
   transform-origin: top left;
 }
+/* 假横屏默认边距：逻辑左←原 top（胶囊），逻辑上←原 right；JS 会按 getWindowInfo 再精调 */
 body.force-land {
-  --gl: max(14px, env(safe-area-inset-left, 0px));
-  --gr: max(14px, env(safe-area-inset-right, 0px));
-  --gt: max(10px, env(safe-area-inset-top, 0px));
-  --gb: max(10px, env(safe-area-inset-bottom, 0px));
+  --gl: max(72px, env(safe-area-inset-top, 0px));
+  --gt: max(8px, env(safe-area-inset-right, 0px));
+  --gr: max(12px, env(safe-area-inset-bottom, 0px));
+  --gb: max(12px, env(safe-area-inset-left, 0px));
 }
 body.force-land .tz {
   width: clamp(64px, 14vmin, 92px);
@@ -110,7 +111,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #rotate { position: fixed; inset: 0; background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 80; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; opacity: 1; visibility: visible; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-#rotate button { margin-top: 8px; font-size: 13px; color: var(--snow); letter-spacing: .2em; background: rgba(240,246,255,.12); border: 1px solid rgba(240,246,255,.35); border-radius: 999px; padding: 12px 22px; }
+#rotate [data-rot-main], #rotate [data-t="rotate"] { cursor: pointer; touch-action: manipulation; }
+#rotate .rot-text { display: inline; margin-top: 10px; font-size: 12px; letter-spacing: .16em; color: rgba(238,244,255,.55); text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 0; border-radius: 0; }
 #rotate .sub { margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: var(--faint); line-height: 1.6; max-width: 18em; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate.need:not(.off) { display: flex; } }
 #rotate.off { display: none !important; }
@@ -154,9 +156,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 </div>
 <div id="rotate" role="dialog" aria-modal="true" aria-label="请把手机横过来">
   <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg>
-  <div data-t="rotate"></div>
+  <div data-rot-main data-t="rotate"></div>
   <div class="sub" data-t="rotSub"></div>
-  <button type="button" id="rotOk" data-t="rotOk"></button>
+  <button type="button" class="rot-text" id="rotOk" data-t="rotOk"></button>
 </div>
 <script src="./rotate.js"></script>
 <script src="./app.js"></script>

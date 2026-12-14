@@ -3,11 +3,11 @@ const I18N = (() => {
   const S = {
     zh: { start: '轻触开始', hint: '戴上耳机 · 横屏', paint: '车漆', drift: '漂 移', driftBtn: '漂移', tip: '左边按住转向　右边按住漂移',
       paused: '暂停', steer: '转向', sound: '声音', quality: '画质', resume: '继续', on: '开', off: '关', touch: '按键', tilt: '倾斜',
-      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotSub: '横过来后会自动进入横屏；也可以继续竖着玩', rotOk: '仍然竖屏玩', km: '公里',
+      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotSub: '横过来后会自动进入；若已横过来可点上面这行字继续', rotOk: '仍然竖屏玩', km: '公里',
       keys: '键盘：← → 转向　空格 漂移　Esc 暂停', p0: '极夜黑', p1: '深海蓝', p2: '勃艮第', p3: '冷杉绿', m: '米', driftEnd: '漂移' },
     en: { start: 'Tap to drive', hint: 'Headphones on · landscape', paint: 'Paint', drift: 'DRIFT', driftBtn: 'DRIFT', tip: 'Hold left side to steer · hold right side to drift',
       paused: 'Paused', steer: 'Steering', sound: 'Sound', quality: 'Quality', resume: 'Resume', on: 'On', off: 'Off', touch: 'Buttons', tilt: 'Tilt',
-      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotSub: 'It switches to landscape automatically when you rotate; or keep playing upright', rotOk: 'Play upright anyway', km: 'km',
+      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotSub: 'It enters automatically when sideways; tap the line above if already rotated', rotOk: 'Play upright anyway', km: 'km',
       keys: 'Keys: ← → steer · Space drift · Esc pause', p0: 'Polar Night', p1: 'Deep Ocean', p2: 'Burgundy', p3: 'Fir Green', m: 'm', driftEnd: 'Drift' },
   };
   let lang = QS.get('lang') || (/^zh/i.test(navigator.language || '') ? 'zh' : 'en'); if (!S[lang]) lang = 'en';
