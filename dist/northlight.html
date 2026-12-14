@@ -1,12 +1,16 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#03060c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>北境 · Northlight</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@300;500;700&display=swap" rel="stylesheet">
 <style>
 :root { color-scheme: dark; --ink: #03060c; --snow: #eef4ff; --dim: rgba(238, 244, 255, .62); --faint: rgba(238, 244, 255, .32); --hair: rgba(238, 244, 255, .16);
   --aur: #6dffc4; --aur2: #9b7bff; --glass: rgba(6, 12, 22, .34);
-  --f-d: "Saira Condensed", "DIN Condensed", "Arial Narrow", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  /* 离线包禁止外链字体；用系统窄体回退，观感接近原 Saira Condensed */
+  --f-d: "DIN Condensed", "Arial Narrow", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
   --f-u: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
   --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px)); --gt: max(14px, env(safe-area-inset-top, 0px)); --gb: max(14px, env(safe-area-inset-bottom, 0px)); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -82,9 +86,12 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #rotate { background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 8; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-#rotate button { margin-top: 8px; font-size: 11px; color: var(--faint); letter-spacing: .3em; text-decoration: underline; text-underline-offset: 6px; }
+#rotate button { margin-top: 8px; font-size: 13px; color: var(--snow); letter-spacing: .2em; background: rgba(240,246,255,.12); border: 1px solid rgba(240,246,255,.35); border-radius: 999px; padding: 12px 22px; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate.need { display: flex; opacity: 1; visibility: visible; } }
+html.xhs-embed #rotate { display: none !important; }
 </style>
+</head>
+<body>
 <div id="app">
   <canvas id="gl"></canvas>
   <div id="title" class="layer">
@@ -1308,6 +1315,8 @@ const Input = (() => {
     I.tilt = clamp((g || 0) / 22, -1, 1); I.tiltOK = true;
   }
   I.setMode = async function (m) {
+    // 小工具禁用 Web DeviceOrientation；倾斜转向请用平台陀螺仪 API（此处保持触屏，不改变驾驶手感主路径）
+    if (m === 'tilt' && window.xhs && window.xhs.miniTool) m = 'touch';
     if (m === 'tilt') {
       try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') m = 'touch'; } } catch (e) { m = 'touch'; }
       if (m === 'tilt') addEventListener('deviceorientation', onTilt);
@@ -1315,7 +1324,8 @@ const Input = (() => {
     I.mode = m; try { localStorage.setItem('nl.steer', m); } catch (e) { }
     return m;
   };
-  if (I.mode === 'tilt') addEventListener('deviceorientation', onTilt);
+  if (I.mode === 'tilt' && !(window.xhs && window.xhs.miniTool)) addEventListener('deviceorientation', onTilt);
+  else if (I.mode === 'tilt') I.mode = 'touch';
   I.poll = function (dt) {
     let s = 0, drift = false;
     if (keys.has('ArrowLeft') || keys.has('KeyA')) s -= 1; if (keys.has('ArrowRight') || keys.has('KeyD')) s += 1;
@@ -1588,15 +1598,24 @@ const UI = (() => {
     $('pz').addEventListener('pointerdown', e => { e.stopPropagation(); app.pause(); });
     $('resume').addEventListener('click', () => app.resume());
     $('rotOk').addEventListener('click', () => { $('rotate').classList.remove('need'); U.rotOk = true; });
+    // 小红书小工具容器注入 window.xhs，且壳常锁竖屏；禁用 Web DeviceOrientation，转向只用触屏
+    U.inMiniTool = !!(window.xhs && (window.xhs.miniTool || window.xhs.AI));
+    try { if (!U.inMiniTool && window.top !== window.self) U.inMiniTool = true; } catch (e) { U.inMiniTool = true; }
+    if (U.inMiniTool) {
+      document.documentElement.classList.add('xhs-embed');
+      U.rotOk = true;
+      try { if (Input.mode === 'tilt') Input.setMode('touch'); } catch (e) { }
+    }
     const chips = (id, items, get, setf) => { const el = $(id); el.innerHTML = ''; items.forEach(([v, label]) => { const b = document.createElement('button'); b.className = 'chip' + (get() === v ? ' on' : ''); b.textContent = label;
       b.addEventListener('click', async () => { await setf(v); chips(id, items, get, setf); }); el.appendChild(b); }); };
     U.opts = () => {
-      chips('oSteer', [['touch', T('touch')], ['tilt', T('tilt')]], () => Input.mode, v => Input.setMode(v));
+      const steer = U.inMiniTool ? [['touch', T('touch')]] : [['touch', T('touch')], ['tilt', T('tilt')]];
+      chips('oSteer', steer, () => Input.mode, v => Input.setMode(v));
       chips('oSound', [[false, T('on')], [true, T('off')]], () => Sound.muted, v => Sound.mute(v));
       chips('oQ', [[-1, T('qa')], [0, T('q0')], [1, T('q1')], [2, T('q2')]], () => app.autoQ ? -1 : app.quality, v => app.setQuality(v));
     };
     Input.bindTouch($('touch'));
-    const rot = () => { const need = innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches && !U.rotOk; $('rotate').classList.toggle('need', need); };
+    const rot = () => { const need = !U.rotOk && innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches; $('rotate').classList.toggle('need', need); };
     addEventListener('resize', rot); rot();
   };
   U.setPaint = function (i) { U.paint = i; try { localStorage.setItem('nl.paint', i); } catch (e) { }
@@ -1685,7 +1704,7 @@ const App = (() => {
   A.toTitle = function () { A.state = 'title'; UI.show('title'); shot.t = 0; };
   A.play = function (instant) {
     Sound.start();
-    if (!instant && matchMedia('(pointer: coarse)').matches) { const el = document.documentElement; try { (el.requestFullscreen || el.webkitRequestFullscreen).call(el).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (e) { } }
+    // 小工具全屏由容器统一管理，禁止页面自行申请全屏或锁横屏，避免卡住开玩
     A.state = 'play'; car.odo = 0; UI.show('play'); Car.pilotLine = 0;
   };
   A.pause = function () { if (A.state !== 'play') return; A.state = 'pause'; UI.show('pause'); };
@@ -1890,3 +1909,5 @@ const App = (() => {
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => App.init()); else App.init();
 
 </script>
+</body>
+</html>

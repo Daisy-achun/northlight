@@ -38,15 +38,24 @@ const UI = (() => {
     $('pz').addEventListener('pointerdown', e => { e.stopPropagation(); app.pause(); });
     $('resume').addEventListener('click', () => app.resume());
     $('rotOk').addEventListener('click', () => { $('rotate').classList.remove('need'); U.rotOk = true; });
+    // 小红书小工具容器注入 window.xhs，且壳常锁竖屏；禁用 Web DeviceOrientation，转向只用触屏
+    U.inMiniTool = !!(window.xhs && (window.xhs.miniTool || window.xhs.AI));
+    try { if (!U.inMiniTool && window.top !== window.self) U.inMiniTool = true; } catch (e) { U.inMiniTool = true; }
+    if (U.inMiniTool) {
+      document.documentElement.classList.add('xhs-embed');
+      U.rotOk = true;
+      try { if (Input.mode === 'tilt') Input.setMode('touch'); } catch (e) { }
+    }
     const chips = (id, items, get, setf) => { const el = $(id); el.innerHTML = ''; items.forEach(([v, label]) => { const b = document.createElement('button'); b.className = 'chip' + (get() === v ? ' on' : ''); b.textContent = label;
       b.addEventListener('click', async () => { await setf(v); chips(id, items, get, setf); }); el.appendChild(b); }); };
     U.opts = () => {
-      chips('oSteer', [['touch', T('touch')], ['tilt', T('tilt')]], () => Input.mode, v => Input.setMode(v));
+      const steer = U.inMiniTool ? [['touch', T('touch')]] : [['touch', T('touch')], ['tilt', T('tilt')]];
+      chips('oSteer', steer, () => Input.mode, v => Input.setMode(v));
       chips('oSound', [[false, T('on')], [true, T('off')]], () => Sound.muted, v => Sound.mute(v));
       chips('oQ', [[-1, T('qa')], [0, T('q0')], [1, T('q1')], [2, T('q2')]], () => app.autoQ ? -1 : app.quality, v => app.setQuality(v));
     };
     Input.bindTouch($('touch'));
-    const rot = () => { const need = innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches && !U.rotOk; $('rotate').classList.toggle('need', need); };
+    const rot = () => { const need = !U.rotOk && innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches; $('rotate').classList.toggle('need', need); };
     addEventListener('resize', rot); rot();
   };
   U.setPaint = function (i) { U.paint = i; try { localStorage.setItem('nl.paint', i); } catch (e) { }

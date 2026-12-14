@@ -6,12 +6,11 @@
 <meta name="theme-color" content="#03060c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>北境 · Northlight</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@300;500;700&display=swap" rel="stylesheet">
 <style>
 :root { color-scheme: dark; --ink: #03060c; --snow: #eef4ff; --dim: rgba(238, 244, 255, .62); --faint: rgba(238, 244, 255, .32); --hair: rgba(238, 244, 255, .16);
   --aur: #6dffc4; --aur2: #9b7bff; --glass: rgba(6, 12, 22, .34);
-  --f-d: "Saira Condensed", "DIN Condensed", "Arial Narrow", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  /* 离线包禁止外链字体；用系统窄体回退，观感接近原 Saira Condensed */
+  --f-d: "DIN Condensed", "Arial Narrow", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
   --f-u: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
   --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px)); --gt: max(14px, env(safe-area-inset-top, 0px)); --gb: max(14px, env(safe-area-inset-bottom, 0px)); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -87,8 +86,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #rotate { background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 8; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-#rotate button { margin-top: 8px; font-size: 11px; color: var(--faint); letter-spacing: .3em; text-decoration: underline; text-underline-offset: 6px; }
+#rotate button { margin-top: 8px; font-size: 13px; color: var(--snow); letter-spacing: .2em; background: rgba(240,246,255,.12); border: 1px solid rgba(240,246,255,.35); border-radius: 999px; padding: 12px 22px; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate.need { display: flex; opacity: 1; visibility: visible; } }
+html.xhs-embed #rotate { display: none !important; }
 </style>
 </head>
 <body>
@@ -128,8 +128,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   <div id="rotate" class="layer"><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg><div data-t="rotate"></div><button id="rotOk" data-t="rotOk"></button></div>
   <div id="boot" class="layer on"><span>NORTHLIGHT</span></div>
 </div>
-<script>
-/*__JS__*/
-</script>
+<script src="./app.js"></script>
 </body>
 </html>

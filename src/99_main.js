@@ -61,7 +61,7 @@ const App = (() => {
   A.toTitle = function () { A.state = 'title'; UI.show('title'); shot.t = 0; };
   A.play = function (instant) {
     Sound.start();
-    if (!instant && matchMedia('(pointer: coarse)').matches) { const el = document.documentElement; try { (el.requestFullscreen || el.webkitRequestFullscreen).call(el).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (e) { } }
+    // 小工具全屏由容器统一管理，禁止页面自行申请全屏或锁横屏，避免卡住开玩
     A.state = 'play'; car.odo = 0; UI.show('play'); Car.pilotLine = 0;
   };
   A.pause = function () { if (A.state !== 'play') return; A.state = 'pause'; UI.show('pause'); };

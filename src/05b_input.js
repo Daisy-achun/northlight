@@ -40,6 +40,8 @@ const Input = (() => {
     I.tilt = clamp((g || 0) / 22, -1, 1); I.tiltOK = true;
   }
   I.setMode = async function (m) {
+    // 小工具禁用 Web DeviceOrientation；倾斜转向请用平台陀螺仪 API（此处保持触屏，不改变驾驶手感主路径）
+    if (m === 'tilt' && window.xhs && window.xhs.miniTool) m = 'touch';
     if (m === 'tilt') {
       try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') m = 'touch'; } } catch (e) { m = 'touch'; }
       if (m === 'tilt') addEventListener('deviceorientation', onTilt);
@@ -47,7 +49,8 @@ const Input = (() => {
     I.mode = m; try { localStorage.setItem('nl.steer', m); } catch (e) { }
     return m;
   };
-  if (I.mode === 'tilt') addEventListener('deviceorientation', onTilt);
+  if (I.mode === 'tilt' && !(window.xhs && window.xhs.miniTool)) addEventListener('deviceorientation', onTilt);
+  else if (I.mode === 'tilt') I.mode = 'touch';
   I.poll = function (dt) {
     let s = 0, drift = false;
     if (keys.has('ArrowLeft') || keys.has('KeyA')) s -= 1; if (keys.has('ArrowRight') || keys.has('KeyD')) s += 1;
