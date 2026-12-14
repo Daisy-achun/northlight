@@ -17,6 +17,30 @@
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--snow); overflow: hidden; overscroll-behavior: none; font-family: var(--f-u);
   -webkit-user-select: none; user-select: none; touch-action: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
 #app { position: fixed; inset: 0; overflow: hidden; }
+/* 小工具锁竖屏时：旋转 #app 成逻辑横屏 */
+body.force-land #app {
+  width: 100vh; height: 100vw;
+  top: 0; left: 0;
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+}
+body.force-land {
+  --gl: max(14px, env(safe-area-inset-left, 0px));
+  --gr: max(14px, env(safe-area-inset-right, 0px));
+  --gt: max(10px, env(safe-area-inset-top, 0px));
+  --gb: max(10px, env(safe-area-inset-bottom, 0px));
+}
+body.force-land .tz {
+  width: clamp(64px, 14vmin, 92px);
+  height: clamp(64px, 14vmin, 92px);
+  bottom: calc(var(--gb) + 4px);
+}
+body.force-land #tR { left: calc(var(--gl) + clamp(74px, 15vmin, 104px)); }
+body.force-land #tD {
+  width: clamp(78px, 16vmin, 112px);
+  height: clamp(78px, 16vmin, 112px);
+}
+body.force-land #pz { width: 36px; height: 36px; }
 canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .layer { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
 .layer.on { opacity: 1; visibility: visible; transition: opacity .6s ease; }
@@ -82,13 +106,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .big { margin-top: 10px; padding: 12px 46px; border-radius: 30px; border: 1px solid var(--snow); font-size: 15px; letter-spacing: .5em; text-indent: .5em; }
 .big:active { background: var(--snow); color: var(--ink); }
 #pause .keys { margin-top: 6px; font-size: 11px; letter-spacing: .15em; color: var(--faint); text-align: center; line-height: 1.9; }
-/* ---- portrait */
-#rotate { background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 8; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; }
+/* ---- portrait gate（在 #app 外，假横屏时不跟着旋转） */
+#rotate { position: fixed; inset: 0; background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 80; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; opacity: 1; visibility: visible; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
 #rotate button { margin-top: 8px; font-size: 13px; color: var(--snow); letter-spacing: .2em; background: rgba(240,246,255,.12); border: 1px solid rgba(240,246,255,.35); border-radius: 999px; padding: 12px 22px; }
-@media (orientation: portrait) and (pointer: coarse) { #rotate.need { display: flex; opacity: 1; visibility: visible; } }
-html.xhs-embed #rotate { display: none !important; }
+#rotate .sub { margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: var(--faint); line-height: 1.6; max-width: 18em; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate.need:not(.off) { display: flex; } }
+#rotate.off { display: none !important; }
 </style>
 </head>
 <body>
@@ -125,9 +150,15 @@ html.xhs-embed #rotate { display: none !important; }
       <div class="keys" data-t="keys"></div>
     </div>
   </div>
-  <div id="rotate" class="layer"><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg><div data-t="rotate"></div><button id="rotOk" data-t="rotOk"></button></div>
   <div id="boot" class="layer on"><span>NORTHLIGHT</span></div>
 </div>
+<div id="rotate" role="dialog" aria-modal="true" aria-label="请把手机横过来">
+  <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg>
+  <div data-t="rotate"></div>
+  <div class="sub" data-t="rotSub"></div>
+  <button type="button" id="rotOk" data-t="rotOk"></button>
+</div>
+<script src="./rotate.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

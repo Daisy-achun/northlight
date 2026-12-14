@@ -13,12 +13,22 @@ const Input = (() => {
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); ptrs.clear(); recount(); });
   // touches: anywhere on the left half steers (which side of its middle says which way), anywhere on the right half drifts
+  function logicalW() {
+    return document.body.classList.contains('force-land') ? Math.max(innerWidth, innerHeight) : innerWidth;
+  }
+  function rectLogicalMidX(a, b) {
+    // force-land 下事件已是逻辑坐标，getBoundingClientRect 仍是屏幕坐标
+    if (document.body.classList.contains('force-land')) {
+      return ((a.top + a.bottom) / 2 + (b.top + b.bottom) / 2) / 2;
+    }
+    return (a.right + b.left) / 2;
+  }
   function recount() {
-    tl = tr = td = 0; const w = innerWidth;
+    tl = tr = td = 0; const w = logicalW();
     for (const p of ptrs.values()) { if (p.x < w * 0.5) (p.x < w * 0.25 ? tl++ : tr++); else td++; }
     // use the button centres for the split so a thumb resting between them reads cleanly
     const L = document.getElementById('tL'), R = document.getElementById('tR');
-    if (L && R) { tl = tr = 0; const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(), mid = (a.right + b.left) / 2;
+    if (L && R) { tl = tr = 0; const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(), mid = rectLogicalMidX(a, b);
       for (const p of ptrs.values()) if (p.x < w * 0.5) { if (p.x < mid) tl++; else tr++; } }
     for (const [id, el] of [['tL', tl], ['tR', tr], ['tD', td]]) { const e = document.getElementById(id); if (e) e.classList.toggle('dn', el > 0); }
     I.touching = ptrs.size > 0;

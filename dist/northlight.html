@@ -17,6 +17,30 @@
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--snow); overflow: hidden; overscroll-behavior: none; font-family: var(--f-u);
   -webkit-user-select: none; user-select: none; touch-action: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
 #app { position: fixed; inset: 0; overflow: hidden; }
+/* 小工具锁竖屏时：旋转 #app 成逻辑横屏 */
+body.force-land #app {
+  width: 100vh; height: 100vw;
+  top: 0; left: 0;
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+}
+body.force-land {
+  --gl: max(14px, env(safe-area-inset-left, 0px));
+  --gr: max(14px, env(safe-area-inset-right, 0px));
+  --gt: max(10px, env(safe-area-inset-top, 0px));
+  --gb: max(10px, env(safe-area-inset-bottom, 0px));
+}
+body.force-land .tz {
+  width: clamp(64px, 14vmin, 92px);
+  height: clamp(64px, 14vmin, 92px);
+  bottom: calc(var(--gb) + 4px);
+}
+body.force-land #tR { left: calc(var(--gl) + clamp(74px, 15vmin, 104px)); }
+body.force-land #tD {
+  width: clamp(78px, 16vmin, 112px);
+  height: clamp(78px, 16vmin, 112px);
+}
+body.force-land #pz { width: 36px; height: 36px; }
 canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .layer { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
 .layer.on { opacity: 1; visibility: visible; transition: opacity .6s ease; }
@@ -82,13 +106,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .big { margin-top: 10px; padding: 12px 46px; border-radius: 30px; border: 1px solid var(--snow); font-size: 15px; letter-spacing: .5em; text-indent: .5em; }
 .big:active { background: var(--snow); color: var(--ink); }
 #pause .keys { margin-top: 6px; font-size: 11px; letter-spacing: .15em; color: var(--faint); text-align: center; line-height: 1.9; }
-/* ---- portrait */
-#rotate { background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 8; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; }
+/* ---- portrait gate（在 #app 外，假横屏时不跟着旋转） */
+#rotate { position: fixed; inset: 0; background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 80; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; opacity: 1; visibility: visible; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
 #rotate button { margin-top: 8px; font-size: 13px; color: var(--snow); letter-spacing: .2em; background: rgba(240,246,255,.12); border: 1px solid rgba(240,246,255,.35); border-radius: 999px; padding: 12px 22px; }
-@media (orientation: portrait) and (pointer: coarse) { #rotate.need { display: flex; opacity: 1; visibility: visible; } }
-html.xhs-embed #rotate { display: none !important; }
+#rotate .sub { margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: var(--faint); line-height: 1.6; max-width: 18em; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate.need:not(.off) { display: flex; } }
+#rotate.off { display: none !important; }
 </style>
 </head>
 <body>
@@ -125,9 +150,164 @@ html.xhs-embed #rotate { display: none !important; }
       <div class="keys" data-t="keys"></div>
     </div>
   </div>
-  <div id="rotate" class="layer"><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg><div data-t="rotate"></div><button id="rotOk" data-t="rotOk"></button></div>
   <div id="boot" class="layer on"><span>NORTHLIGHT</span></div>
 </div>
+<div id="rotate" role="dialog" aria-modal="true" aria-label="请把手机横过来">
+  <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg>
+  <div data-t="rotate"></div>
+  <div class="sub" data-t="rotSub"></div>
+  <button type="button" id="rotOk" data-t="rotOk"></button>
+</div>
+<script>
+/* 横屏提示 + 小工具锁竖屏时的「假横屏」布局（旋转 #app 并重映射触点）。
+   手机横过来后自动进入横屏；仅保留「仍然竖屏玩」。 */
+(function () {
+  var el = document.getElementById('rotate');
+  var btn = document.getElementById('rotOk');
+  var stage = document.getElementById('app');
+  if (!el || !btn || !stage) return;
+
+  var allowPortrait = false;
+  var forced = false;
+  var xhsLand = false;
+
+  function viewportLandscape() {
+    var w = window.innerWidth || 0;
+    var h = window.innerHeight || 0;
+    return w > 0 && h > 0 && w > h;
+  }
+
+  function deviceLandscape() {
+    if (viewportLandscape()) return true;
+    if (xhsLand) return true;
+    try {
+      var t = screen.orientation && screen.orientation.type;
+      if (t && String(t).indexOf('landscape') === 0) return true;
+    } catch (e) {}
+    try {
+      var o = window.orientation;
+      if (o === 90 || o === -90) return true;
+    } catch (e) {}
+    try {
+      if (screen.width && screen.height && screen.width > screen.height) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function isCoarsePointer() {
+    try {
+      return window.matchMedia('(pointer: coarse)').matches;
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function setForced(on) {
+    if (forced === on) return;
+    forced = on;
+    document.body.classList.toggle('force-land', on);
+    try {
+      window.dispatchEvent(new Event('resize'));
+    } catch (e) {}
+  }
+
+  function sync() {
+    var coarse = isCoarsePointer();
+    var vpLand = viewportLandscape();
+    var devLand = deviceLandscape();
+
+    if (allowPortrait || !coarse) {
+      el.classList.add('off');
+      el.classList.remove('need');
+      setForced(false);
+      return;
+    }
+
+    if (vpLand) {
+      el.classList.add('off');
+      el.classList.remove('need');
+      setForced(false);
+      return;
+    }
+
+    if (devLand) {
+      el.classList.add('off');
+      el.classList.remove('need');
+      setForced(true);
+      return;
+    }
+
+    el.classList.remove('off');
+    el.classList.add('need');
+    setForced(false);
+  }
+
+  btn.addEventListener('click', function () {
+    allowPortrait = true;
+    el.classList.add('off');
+    el.classList.remove('need');
+    setForced(false);
+    try {
+      if (window.UI) window.UI.rotOk = true;
+    } catch (e) {}
+  });
+
+  function remapEvent(e) {
+    if (!forced) return;
+    var W = window.innerWidth || 0;
+    if (W < 1) return;
+    var sx = e.clientX;
+    var sy = e.clientY;
+    var lx = sy;
+    var ly = W - sx;
+    try {
+      Object.defineProperty(e, 'clientX', { configurable: true, get: function () { return lx; } });
+      Object.defineProperty(e, 'clientY', { configurable: true, get: function () { return ly; } });
+      Object.defineProperty(e, 'pageX', { configurable: true, get: function () { return lx; } });
+      Object.defineProperty(e, 'pageY', { configurable: true, get: function () { return ly; } });
+      Object.defineProperty(e, 'x', { configurable: true, get: function () { return lx; } });
+      Object.defineProperty(e, 'y', { configurable: true, get: function () { return ly; } });
+    } catch (err) {}
+  }
+
+  ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click'].forEach(function (type) {
+    document.addEventListener(type, remapEvent, true);
+  });
+
+  window.addEventListener('resize', sync, { passive: true });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(sync, 50);
+    setTimeout(sync, 300);
+  });
+  try {
+    if (screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener('change', function () { setTimeout(sync, 50); });
+    }
+  } catch (e) {}
+
+  function pollXhs() {
+    try {
+      var mt = window.xhs && window.xhs.miniTool;
+      if (!mt || typeof mt.getWindowInfo !== 'function') return;
+      Promise.resolve(mt.getWindowInfo()).then(function (info) {
+        if (!info) return;
+        var sw = info.screenWidth || 0;
+        var sh = info.screenHeight || 0;
+        xhsLand = !!(sw > 0 && sh > 0 && sw > sh);
+        sync();
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  sync();
+  pollXhs();
+  setInterval(function () {
+    sync();
+    pollXhs();
+  }, 800);
+})();
+
+</script>
 <script>
 
 // ===== 00_util.js =====
@@ -1288,12 +1468,22 @@ const Input = (() => {
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); ptrs.clear(); recount(); });
   // touches: anywhere on the left half steers (which side of its middle says which way), anywhere on the right half drifts
+  function logicalW() {
+    return document.body.classList.contains('force-land') ? Math.max(innerWidth, innerHeight) : innerWidth;
+  }
+  function rectLogicalMidX(a, b) {
+    // force-land 下事件已是逻辑坐标，getBoundingClientRect 仍是屏幕坐标
+    if (document.body.classList.contains('force-land')) {
+      return ((a.top + a.bottom) / 2 + (b.top + b.bottom) / 2) / 2;
+    }
+    return (a.right + b.left) / 2;
+  }
   function recount() {
-    tl = tr = td = 0; const w = innerWidth;
+    tl = tr = td = 0; const w = logicalW();
     for (const p of ptrs.values()) { if (p.x < w * 0.5) (p.x < w * 0.25 ? tl++ : tr++); else td++; }
     // use the button centres for the split so a thumb resting between them reads cleanly
     const L = document.getElementById('tL'), R = document.getElementById('tR');
-    if (L && R) { tl = tr = 0; const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(), mid = (a.right + b.left) / 2;
+    if (L && R) { tl = tr = 0; const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(), mid = rectLogicalMidX(a, b);
       for (const p of ptrs.values()) if (p.x < w * 0.5) { if (p.x < mid) tl++; else tr++; } }
     for (const [id, el] of [['tL', tl], ['tR', tr], ['tD', td]]) { const e = document.getElementById(id); if (e) e.classList.toggle('dn', el > 0); }
     I.touching = ptrs.size > 0;
@@ -1563,11 +1753,11 @@ const I18N = (() => {
   const S = {
     zh: { start: '轻触开始', hint: '戴上耳机 · 横屏', paint: '车漆', drift: '漂 移', driftBtn: '漂移', tip: '左边按住转向　右边按住漂移',
       paused: '暂停', steer: '转向', sound: '声音', quality: '画质', resume: '继续', on: '开', off: '关', touch: '按键', tilt: '倾斜',
-      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotOk: '仍然竖屏玩', km: '公里',
+      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotSub: '横过来后会自动进入横屏；也可以继续竖着玩', rotOk: '仍然竖屏玩', km: '公里',
       keys: '键盘：← → 转向　空格 漂移　Esc 暂停', p0: '极夜黑', p1: '深海蓝', p2: '勃艮第', p3: '冷杉绿', m: '米', driftEnd: '漂移' },
     en: { start: 'Tap to drive', hint: 'Headphones on · landscape', paint: 'Paint', drift: 'DRIFT', driftBtn: 'DRIFT', tip: 'Hold left side to steer · hold right side to drift',
       paused: 'Paused', steer: 'Steering', sound: 'Sound', quality: 'Quality', resume: 'Resume', on: 'On', off: 'Off', touch: 'Buttons', tilt: 'Tilt',
-      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotOk: 'Play upright anyway', km: 'km',
+      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotSub: 'It switches to landscape automatically when you rotate; or keep playing upright', rotOk: 'Play upright anyway', km: 'km',
       keys: 'Keys: ← → steer · Space drift · Esc pause', p0: 'Polar Night', p1: 'Deep Ocean', p2: 'Burgundy', p3: 'Fir Green', m: 'm', driftEnd: 'Drift' },
   };
   let lang = QS.get('lang') || (/^zh/i.test(navigator.language || '') ? 'zh' : 'en'); if (!S[lang]) lang = 'en';
@@ -1597,15 +1787,14 @@ const UI = (() => {
     $('title').addEventListener('click', () => app.play());
     $('pz').addEventListener('pointerdown', e => { e.stopPropagation(); app.pause(); });
     $('resume').addEventListener('click', () => app.resume());
-    $('rotOk').addEventListener('click', () => { $('rotate').classList.remove('need'); U.rotOk = true; });
-    // 小红书小工具容器注入 window.xhs，且壳常锁竖屏；禁用 Web DeviceOrientation，转向只用触屏
+    // 小红书小工具：禁用 Web DeviceOrientation；横屏门禁交给 rotate.js（横过来自动假横屏）
     U.inMiniTool = !!(window.xhs && (window.xhs.miniTool || window.xhs.AI));
     try { if (!U.inMiniTool && window.top !== window.self) U.inMiniTool = true; } catch (e) { U.inMiniTool = true; }
     if (U.inMiniTool) {
       document.documentElement.classList.add('xhs-embed');
-      U.rotOk = true;
       try { if (Input.mode === 'tilt') Input.setMode('touch'); } catch (e) { }
     }
+    window.UI = U;
     const chips = (id, items, get, setf) => { const el = $(id); el.innerHTML = ''; items.forEach(([v, label]) => { const b = document.createElement('button'); b.className = 'chip' + (get() === v ? ' on' : ''); b.textContent = label;
       b.addEventListener('click', async () => { await setf(v); chips(id, items, get, setf); }); el.appendChild(b); }); };
     U.opts = () => {
@@ -1615,8 +1804,6 @@ const UI = (() => {
       chips('oQ', [[-1, T('qa')], [0, T('q0')], [1, T('q1')], [2, T('q2')]], () => app.autoQ ? -1 : app.quality, v => app.setQuality(v));
     };
     Input.bindTouch($('touch'));
-    const rot = () => { const need = !U.rotOk && innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches; $('rotate').classList.toggle('need', need); };
-    addEventListener('resize', rot); rot();
   };
   U.setPaint = function (i) { U.paint = i; try { localStorage.setItem('nl.paint', i); } catch (e) { }
     document.querySelectorAll('#paints .sw').forEach((b, k) => b.classList.toggle('on', k === i)); document.querySelector('#paints .nm').textContent = T('p' + i); };
