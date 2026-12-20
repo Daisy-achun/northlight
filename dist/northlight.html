@@ -1,18 +1,47 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#03060c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>北境 · Northlight</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@300;500;700&display=swap" rel="stylesheet">
 <style>
 :root { color-scheme: dark; --ink: #03060c; --snow: #eef4ff; --dim: rgba(238, 244, 255, .62); --faint: rgba(238, 244, 255, .32); --hair: rgba(238, 244, 255, .16);
   --aur: #6dffc4; --aur2: #9b7bff; --glass: rgba(6, 12, 22, .34);
-  --f-d: "Saira Condensed", "DIN Condensed", "Arial Narrow", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  /* 离线包禁止外链字体；用系统窄体回退，观感接近原 Saira Condensed */
+  --f-d: "DIN Condensed", "Arial Narrow", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
   --f-u: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
   --gl: max(20px, env(safe-area-inset-left, 0px)); --gr: max(20px, env(safe-area-inset-right, 0px)); --gt: max(14px, env(safe-area-inset-top, 0px)); --gb: max(14px, env(safe-area-inset-bottom, 0px)); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--ink); color: var(--snow); overflow: hidden; overscroll-behavior: none; font-family: var(--f-u);
   -webkit-user-select: none; user-select: none; touch-action: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%; }
 #app { position: fixed; inset: 0; overflow: hidden; }
+/* 小工具锁竖屏时：旋转 #app 成逻辑横屏 */
+body.force-land #app {
+  width: 100vh; height: 100vw;
+  top: 0; left: 0;
+  transform: rotate(90deg) translateY(-100%);
+  transform-origin: top left;
+}
+/* 假横屏默认边距：逻辑左←原 top（胶囊），逻辑上←原 right；JS 会按 getWindowInfo 再精调 */
+body.force-land {
+  --gl: max(72px, env(safe-area-inset-top, 0px));
+  --gt: max(8px, env(safe-area-inset-right, 0px));
+  --gr: max(12px, env(safe-area-inset-bottom, 0px));
+  --gb: max(12px, env(safe-area-inset-left, 0px));
+}
+body.force-land .tz {
+  width: clamp(64px, 14vmin, 92px);
+  height: clamp(64px, 14vmin, 92px);
+  bottom: calc(var(--gb) + 4px);
+}
+body.force-land #tR { left: calc(var(--gl) + clamp(74px, 15vmin, 104px)); }
+body.force-land #tD {
+  width: clamp(78px, 16vmin, 112px);
+  height: clamp(78px, 16vmin, 112px);
+}
+body.force-land #pz { width: 36px; height: 36px; }
 canvas#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .layer { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .6s ease, visibility 0s linear .6s; }
 .layer.on { opacity: 1; visibility: visible; transition: opacity .6s ease; }
@@ -78,13 +107,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .big { margin-top: 10px; padding: 12px 46px; border-radius: 30px; border: 1px solid var(--snow); font-size: 15px; letter-spacing: .5em; text-indent: .5em; }
 .big:active { background: var(--snow); color: var(--ink); }
 #pause .keys { margin-top: 6px; font-size: 11px; letter-spacing: .15em; color: var(--faint); text-align: center; line-height: 1.9; }
-/* ---- portrait */
-#rotate { background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 8; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; }
+/* ---- portrait gate（在 #app 外，假横屏时不跟着旋转） */
+#rotate { position: fixed; inset: 0; background: var(--ink); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 80; font-size: 13px; letter-spacing: .4em; color: var(--dim); text-align: center; line-height: 2; opacity: 1; visibility: visible; }
 #rotate svg { width: 64px; height: 64px; fill: none; stroke: var(--snow); stroke-width: 1.6; animation: rot 2.4s ease-in-out infinite; }
 @keyframes rot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-#rotate button { margin-top: 8px; font-size: 11px; color: var(--faint); letter-spacing: .3em; text-decoration: underline; text-underline-offset: 6px; }
-@media (orientation: portrait) and (pointer: coarse) { #rotate.need { display: flex; opacity: 1; visibility: visible; } }
+#rotate [data-rot-main], #rotate [data-t="rotate"] { cursor: pointer; touch-action: manipulation; }
+#rotate .rot-text { display: inline; margin-top: 10px; font-size: 12px; letter-spacing: .16em; color: rgba(238,244,255,.55); text-decoration: underline; text-underline-offset: 4px; background: none; border: 0; padding: 0; border-radius: 0; }
+#rotate .sub { margin-top: 4px; font-size: 11px; letter-spacing: .12em; color: var(--faint); line-height: 1.6; max-width: 18em; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate.need:not(.off) { display: flex; } }
+#rotate.off { display: none !important; }
 </style>
+</head>
+<body>
 <div id="app">
   <canvas id="gl"></canvas>
   <div id="title" class="layer">
@@ -118,9 +152,372 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
       <div class="keys" data-t="keys"></div>
     </div>
   </div>
-  <div id="rotate" class="layer"><svg viewBox="0 0 64 64"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg><div data-t="rotate"></div><button id="rotOk" data-t="rotOk"></button></div>
   <div id="boot" class="layer on"><span>NORTHLIGHT</span></div>
 </div>
+<div id="rotate" role="dialog" aria-modal="true" aria-label="请把手机横过来">
+  <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="48" rx="4"/><path d="M29 50h6"/></svg>
+  <div data-rot-main data-t="rotate"></div>
+  <div class="sub" data-t="rotSub"></div>
+  <button type="button" class="rot-text" id="rotOk" data-t="rotOk"></button>
+</div>
+<script>
+/* 横屏提示 + 小工具锁竖屏时的「假横屏」（旋转 #app 并重映射触点）。
+   小红书禁用网页 DeviceOrientation；改用：
+   1) miniTool.getWindowInfo 的 screen 宽高
+   2) miniTool 陀螺仪角速度：转约 90° 后视为横屏
+   3) 点主文案「请把手机横过来」可确认进入
+
+   进门后：横屏横操作、竖屏竖操作；提示只出现一次。 */
+(function () {
+  var el = document.getElementById('rotate');
+  var btn = document.getElementById('rotOk');
+  var stage = document.getElementById('app');
+  var main = el && (el.querySelector('[data-rot-main]') || el.querySelector('[data-t="rotate"]'));
+  if (!el || !btn || !stage) return;
+
+  var gateDone = false;
+  var forced = false;
+  var xhsLand = false;
+  var gyroLand = false;
+  var userConfirmLand = false;
+  var gyroOn = false;
+  var accum = 0;
+  var moving = false;
+  var lastGyroT = 0;
+  var gyroHandler = null;
+
+  function inXhs() {
+    try {
+      return !!(window.xhs && (window.xhs.miniTool || window.xhs.AI));
+    } catch (e) {
+      return false;
+    }
+  }
+
+  if (inXhs()) {
+    try { document.documentElement.classList.add('xhs-embed'); } catch (e) {}
+  }
+
+  function viewportLandscape() {
+    var w = window.innerWidth || 0;
+    var h = window.innerHeight || 0;
+    return w > 0 && h > 0 && w > h;
+  }
+
+  function deviceLandscape() {
+    if (viewportLandscape()) return true;
+    if (xhsLand || gyroLand || userConfirmLand) return true;
+    try {
+      var t = screen.orientation && screen.orientation.type;
+      if (t && String(t).indexOf('landscape') === 0) return true;
+    } catch (e) {}
+    try {
+      var o = window.orientation;
+      if (o === 90 || o === -90 || o === 270) return true;
+    } catch (e) {}
+    return false;
+  }
+
+  function isCoarsePointer() {
+    try {
+      if (navigator.maxTouchPoints > 0) return true;
+      return window.matchMedia('(pointer: coarse)').matches;
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function clearForceInsets() {
+    var root = document.documentElement;
+    ['--gl', '--gt', '--gr', '--gb'].forEach(function (k) {
+      root.style.removeProperty(k);
+    });
+  }
+
+  function setForced(on) {
+    if (forced === on) return;
+    forced = on;
+    document.body.classList.toggle('force-land', on);
+    if (on) pollXhs();
+    else clearForceInsets();
+    try {
+      window.dispatchEvent(new Event('resize'));
+    } catch (e) {}
+  }
+
+  function showGate(show) {
+    if (show) {
+      el.classList.remove('off');
+      el.classList.add('need');
+    } else {
+      el.classList.add('off');
+      el.classList.remove('need');
+    }
+  }
+
+  function finishGate() {
+    if (gateDone) return;
+    gateDone = true;
+    showGate(false);
+  }
+
+  function sync() {
+    var coarse = isCoarsePointer();
+    if (!coarse) {
+      showGate(false);
+      setForced(false);
+      stopGyro();
+      return;
+    }
+
+    var land = deviceLandscape();
+
+    if (!gateDone) {
+      if (land) {
+        finishGate();
+        setForced(!viewportLandscape());
+        startGyro();
+        return;
+      }
+      showGate(true);
+      setForced(false);
+      startGyro();
+      return;
+    }
+
+    showGate(false);
+    if (land) {
+      setForced(!viewportLandscape());
+      startGyro();
+    } else {
+      userConfirmLand = false;
+      setForced(false);
+      startGyro();
+    }
+  }
+
+  function enterLandscape() {
+    userConfirmLand = true;
+    gyroLand = true;
+    finishGate();
+    sync();
+  }
+
+  function enterPortraitPlay() {
+    userConfirmLand = false;
+    gyroLand = false;
+    finishGate();
+    setForced(false);
+    try {
+      if (window.UI) window.UI.rotOk = true;
+    } catch (e) {}
+    sync();
+  }
+
+  btn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    enterPortraitPlay();
+  });
+
+  function bindMainConfirm(node) {
+    if (!node) return;
+    node.addEventListener('click', function (e) {
+      e.preventDefault();
+      enterLandscape();
+    });
+  }
+  bindMainConfirm(main);
+  bindMainConfirm(el.querySelector('svg'));
+
+  function miniTool() {
+    try {
+      return window.xhs && window.xhs.miniTool;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function hasGyroApi(mt) {
+    return !!(mt &&
+      typeof mt.startGyroscope === 'function' &&
+      typeof mt.stopGyroscope === 'function' &&
+      typeof mt.onGyroscopeChange === 'function' &&
+      typeof mt.offGyroscopeChange === 'function');
+  }
+
+  function onGyroFrame(frame) {
+    if (!frame) return;
+    var x = frame.x || 0, y = frame.y || 0, z = frame.z || 0;
+    var rate = Math.sqrt(x * x + y * y + z * z);
+    var now = Date.now();
+    var dt = lastGyroT ? Math.min(0.25, (now - lastGyroT) / 1000) : 0.06;
+    lastGyroT = now;
+
+    if (rate > 0.7) {
+      accum += rate * dt;
+      moving = true;
+    } else if (moving && rate < 0.28) {
+      moving = false;
+      if (accum > 0.85) {
+        if (!forced) {
+          gyroLand = true;
+        } else {
+          gyroLand = false;
+          userConfirmLand = false;
+        }
+        sync();
+      }
+      accum = 0;
+    } else if (!moving) {
+      accum *= 0.9;
+    }
+  }
+
+  function startGyro() {
+    var mt = miniTool();
+    if (!hasGyroApi(mt) || gyroOn) return;
+    gyroHandler = onGyroFrame;
+    try {
+      mt.onGyroscopeChange(gyroHandler);
+      Promise.resolve(mt.startGyroscope({ interval: 'ui' })).then(function () {
+        gyroOn = true;
+      }).catch(function () {
+        try { mt.offGyroscopeChange(gyroHandler); } catch (e) {}
+        gyroHandler = null;
+      });
+    } catch (e) {
+      gyroHandler = null;
+    }
+  }
+
+  function stopGyro() {
+    var mt = miniTool();
+    if (!mt || !gyroOn && !gyroHandler) return;
+    try {
+      if (typeof mt.stopGyroscope === 'function') {
+        Promise.resolve(mt.stopGyroscope()).catch(function () {});
+      }
+    } catch (e) {}
+    try {
+      if (gyroHandler && typeof mt.offGyroscopeChange === 'function') {
+        mt.offGyroscopeChange(gyroHandler);
+      }
+    } catch (e) {}
+    gyroOn = false;
+    gyroHandler = null;
+    accum = 0;
+    moving = false;
+    lastGyroT = 0;
+  }
+
+  function remapEvent(e) {
+    if (!forced) return;
+    var W = window.innerWidth || 0;
+    if (W < 1) return;
+    var sx = e.clientX;
+    var sy = e.clientY;
+    var lx = sy;
+    var ly = W - sx;
+    try {
+      Object.defineProperty(e, 'clientX', { configurable: true, get: function () { return lx; } });
+      Object.defineProperty(e, 'clientY', { configurable: true, get: function () { return ly; } });
+      Object.defineProperty(e, 'pageX', { configurable: true, get: function () { return lx; } });
+      Object.defineProperty(e, 'pageY', { configurable: true, get: function () { return ly; } });
+      Object.defineProperty(e, 'x', { configurable: true, get: function () { return lx; } });
+      Object.defineProperty(e, 'y', { configurable: true, get: function () { return ly; } });
+    } catch (err) {}
+  }
+
+  ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click'].forEach(function (type) {
+    document.addEventListener(type, remapEvent, true);
+  });
+
+  window.addEventListener('resize', sync, { passive: true });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(sync, 50);
+    setTimeout(sync, 300);
+  });
+  try {
+    if (screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener('change', function () { setTimeout(sync, 50); });
+    }
+  } catch (e) {}
+
+  // force-land：逻辑左≈原 top（含胶囊）；逻辑上≈原 right
+  function applyForceLandInsets(info) {
+    var root = document.documentElement;
+    var ww = Number(info && info.windowWidth) || window.innerWidth || 0;
+    var wh = Number(info && info.windowHeight) || window.innerHeight || 0;
+    var sa = (info && info.safeArea) || {};
+    var insetTop = Number(sa.top) || 0;
+    var insetLeft = Number(sa.left) || 0;
+    var insetRight = sa.right != null ? Math.max(0, ww - Number(sa.right)) : 0;
+    var insetBottom = sa.bottom != null ? Math.max(0, wh - Number(sa.bottom)) : 0;
+    var padTop = insetTop;
+    try {
+      var mb = (info && info.menuButtons) || {};
+      var caps = [mb.capsule, mb.back, mb.me, mb.share];
+      for (var i = 0; i < caps.length; i++) {
+        var r = caps[i];
+        if (!r || !(r.width > 0) || !(r.height > 0)) continue;
+        if (r.bottom != null) padTop = Math.max(padTop, Number(r.bottom) || 0);
+      }
+    } catch (e) {}
+    var gl = Math.max(72, padTop + 12);
+    var gt = Math.max(8, insetRight + 6);
+    var gr = Math.max(12, insetBottom + 8);
+    var gb = Math.max(12, insetLeft + 8);
+    root.style.setProperty('--gl', gl + 'px');
+    root.style.setProperty('--gt', gt + 'px');
+    root.style.setProperty('--gr', gr + 'px');
+    root.style.setProperty('--gb', gb + 'px');
+  }
+
+  function readXhsInfo(info) {
+    if (!info) return;
+    var sw = Number(info.screenWidth) || 0;
+    var sh = Number(info.screenHeight) || 0;
+    if (sw > 0 && sh > 0) xhsLand = sw > sh;
+    if (forced || document.body.classList.contains('force-land')) {
+      applyForceLandInsets(info);
+    }
+    sync();
+  }
+
+  function pollXhs() {
+    var mt = miniTool();
+    if (!mt || typeof mt.getWindowInfo !== 'function') return;
+    Promise.resolve(mt.getWindowInfo()).then(readXhsInfo).catch(function () {});
+  }
+
+  if (!inXhs()) {
+    try {
+      window.addEventListener('deviceorientation', function (e) {
+        if (e.beta == null || e.gamma == null) return;
+        var land = Math.abs(e.gamma) > 40 && Math.abs(e.gamma) > Math.abs(e.beta) + 5;
+        if (land !== gyroLand) {
+          gyroLand = land;
+          sync();
+        }
+      }, true);
+    } catch (e) {}
+  }
+
+  sync();
+  pollXhs();
+  setInterval(function () {
+    sync();
+    pollXhs();
+  }, 500);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) stopGyro();
+    else sync();
+  });
+})();
+
+</script>
 <script>
 
 // ===== 00_util.js =====
@@ -1281,12 +1678,22 @@ const Input = (() => {
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => { keys.clear(); ptrs.clear(); recount(); });
   // touches: anywhere on the left half steers (which side of its middle says which way), anywhere on the right half drifts
+  function logicalW() {
+    return document.body.classList.contains('force-land') ? Math.max(innerWidth, innerHeight) : innerWidth;
+  }
+  function rectLogicalMidX(a, b) {
+    // force-land 下事件已是逻辑坐标，getBoundingClientRect 仍是屏幕坐标
+    if (document.body.classList.contains('force-land')) {
+      return ((a.top + a.bottom) / 2 + (b.top + b.bottom) / 2) / 2;
+    }
+    return (a.right + b.left) / 2;
+  }
   function recount() {
-    tl = tr = td = 0; const w = innerWidth;
+    tl = tr = td = 0; const w = logicalW();
     for (const p of ptrs.values()) { if (p.x < w * 0.5) (p.x < w * 0.25 ? tl++ : tr++); else td++; }
     // use the button centres for the split so a thumb resting between them reads cleanly
     const L = document.getElementById('tL'), R = document.getElementById('tR');
-    if (L && R) { tl = tr = 0; const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(), mid = (a.right + b.left) / 2;
+    if (L && R) { tl = tr = 0; const a = L.getBoundingClientRect(), b = R.getBoundingClientRect(), mid = rectLogicalMidX(a, b);
       for (const p of ptrs.values()) if (p.x < w * 0.5) { if (p.x < mid) tl++; else tr++; } }
     for (const [id, el] of [['tL', tl], ['tR', tr], ['tD', td]]) { const e = document.getElementById(id); if (e) e.classList.toggle('dn', el > 0); }
     I.touching = ptrs.size > 0;
@@ -1308,6 +1715,8 @@ const Input = (() => {
     I.tilt = clamp((g || 0) / 22, -1, 1); I.tiltOK = true;
   }
   I.setMode = async function (m) {
+    // 小工具禁用 Web DeviceOrientation；倾斜转向请用平台陀螺仪 API（此处保持触屏，不改变驾驶手感主路径）
+    if (m === 'tilt' && window.xhs && window.xhs.miniTool) m = 'touch';
     if (m === 'tilt') {
       try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') m = 'touch'; } } catch (e) { m = 'touch'; }
       if (m === 'tilt') addEventListener('deviceorientation', onTilt);
@@ -1315,7 +1724,8 @@ const Input = (() => {
     I.mode = m; try { localStorage.setItem('nl.steer', m); } catch (e) { }
     return m;
   };
-  if (I.mode === 'tilt') addEventListener('deviceorientation', onTilt);
+  if (I.mode === 'tilt' && !(window.xhs && window.xhs.miniTool)) addEventListener('deviceorientation', onTilt);
+  else if (I.mode === 'tilt') I.mode = 'touch';
   I.poll = function (dt) {
     let s = 0, drift = false;
     if (keys.has('ArrowLeft') || keys.has('KeyA')) s -= 1; if (keys.has('ArrowRight') || keys.has('KeyD')) s += 1;
@@ -1553,11 +1963,11 @@ const I18N = (() => {
   const S = {
     zh: { start: '轻触开始', hint: '戴上耳机 · 横屏', paint: '车漆', drift: '漂 移', driftBtn: '漂移', tip: '左边按住转向　右边按住漂移',
       paused: '暂停', steer: '转向', sound: '声音', quality: '画质', resume: '继续', on: '开', off: '关', touch: '按键', tilt: '倾斜',
-      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotOk: '仍然竖屏玩', km: '公里',
+      qa: '自动', q0: '流畅', q1: '均衡', q2: '高', rotate: '请把手机横过来', rotSub: '横过来后会自动进入；若已横过来可点上面这行字继续', rotOk: '仍然竖屏玩', km: '公里',
       keys: '键盘：← → 转向　空格 漂移　Esc 暂停', p0: '极夜黑', p1: '深海蓝', p2: '勃艮第', p3: '冷杉绿', m: '米', driftEnd: '漂移' },
     en: { start: 'Tap to drive', hint: 'Headphones on · landscape', paint: 'Paint', drift: 'DRIFT', driftBtn: 'DRIFT', tip: 'Hold left side to steer · hold right side to drift',
       paused: 'Paused', steer: 'Steering', sound: 'Sound', quality: 'Quality', resume: 'Resume', on: 'On', off: 'Off', touch: 'Buttons', tilt: 'Tilt',
-      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotOk: 'Play upright anyway', km: 'km',
+      qa: 'Auto', q0: 'Smooth', q1: 'Balanced', q2: 'High', rotate: 'Turn your phone sideways', rotSub: 'It enters automatically when sideways; tap the line above if already rotated', rotOk: 'Play upright anyway', km: 'km',
       keys: 'Keys: ← → steer · Space drift · Esc pause', p0: 'Polar Night', p1: 'Deep Ocean', p2: 'Burgundy', p3: 'Fir Green', m: 'm', driftEnd: 'Drift' },
   };
   let lang = QS.get('lang') || (/^zh/i.test(navigator.language || '') ? 'zh' : 'en'); if (!S[lang]) lang = 'en';
@@ -1587,17 +1997,23 @@ const UI = (() => {
     $('title').addEventListener('click', () => app.play());
     $('pz').addEventListener('pointerdown', e => { e.stopPropagation(); app.pause(); });
     $('resume').addEventListener('click', () => app.resume());
-    $('rotOk').addEventListener('click', () => { $('rotate').classList.remove('need'); U.rotOk = true; });
+    // 小红书小工具：禁用 Web DeviceOrientation；横屏门禁交给 rotate.js（横过来自动假横屏）
+    U.inMiniTool = !!(window.xhs && (window.xhs.miniTool || window.xhs.AI));
+    try { if (!U.inMiniTool && window.top !== window.self) U.inMiniTool = true; } catch (e) { U.inMiniTool = true; }
+    if (U.inMiniTool) {
+      document.documentElement.classList.add('xhs-embed');
+      try { if (Input.mode === 'tilt') Input.setMode('touch'); } catch (e) { }
+    }
+    window.UI = U;
     const chips = (id, items, get, setf) => { const el = $(id); el.innerHTML = ''; items.forEach(([v, label]) => { const b = document.createElement('button'); b.className = 'chip' + (get() === v ? ' on' : ''); b.textContent = label;
       b.addEventListener('click', async () => { await setf(v); chips(id, items, get, setf); }); el.appendChild(b); }); };
     U.opts = () => {
-      chips('oSteer', [['touch', T('touch')], ['tilt', T('tilt')]], () => Input.mode, v => Input.setMode(v));
+      const steer = U.inMiniTool ? [['touch', T('touch')]] : [['touch', T('touch')], ['tilt', T('tilt')]];
+      chips('oSteer', steer, () => Input.mode, v => Input.setMode(v));
       chips('oSound', [[false, T('on')], [true, T('off')]], () => Sound.muted, v => Sound.mute(v));
       chips('oQ', [[-1, T('qa')], [0, T('q0')], [1, T('q1')], [2, T('q2')]], () => app.autoQ ? -1 : app.quality, v => app.setQuality(v));
     };
     Input.bindTouch($('touch'));
-    const rot = () => { const need = innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches && !U.rotOk; $('rotate').classList.toggle('need', need); };
-    addEventListener('resize', rot); rot();
   };
   U.setPaint = function (i) { U.paint = i; try { localStorage.setItem('nl.paint', i); } catch (e) { }
     document.querySelectorAll('#paints .sw').forEach((b, k) => b.classList.toggle('on', k === i)); document.querySelector('#paints .nm').textContent = T('p' + i); };
@@ -1685,7 +2101,7 @@ const App = (() => {
   A.toTitle = function () { A.state = 'title'; UI.show('title'); shot.t = 0; };
   A.play = function (instant) {
     Sound.start();
-    if (!instant && matchMedia('(pointer: coarse)').matches) { const el = document.documentElement; try { (el.requestFullscreen || el.webkitRequestFullscreen).call(el).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (e) { } }
+    // 小工具全屏由容器统一管理，禁止页面自行申请全屏或锁横屏，避免卡住开玩
     A.state = 'play'; car.odo = 0; UI.show('play'); Car.pilotLine = 0;
   };
   A.pause = function () { if (A.state !== 'play') return; A.state = 'pause'; UI.show('pause'); };
@@ -1890,3 +2306,5 @@ const App = (() => {
 if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => App.init()); else App.init();
 
 </script>
+</body>
+</html>
